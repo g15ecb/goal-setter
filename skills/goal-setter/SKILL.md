@@ -1,14 +1,15 @@
 ---
 name: goal-setter
-description: Breaks a task into quantified subtasks, gives each one a validation gate, writes a prompt for Claude Code's /goal command from them, and starts the goal. Use when the user invokes goal-setter or asks to turn a task into a goal or a /goal prompt. Do not use for ordinary coding requests that don't mention goals, because it starts an autonomous run.
-argument-hint: "[--here] <task>"
+description: Breaks a task into quantified subtasks, gives each one a validation gate, writes a prompt for Claude Code's /goal command from them, and copies it to the clipboard ready to paste. Use when the user invokes goal-setter or asks to turn a task into a goal or a /goal prompt. Do not use for ordinary coding requests that don't mention goals.
+argument-hint: "<task>"
+allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/goal.sh *)
 ---
 
 # Goal setter
 
 Task: $ARGUMENTS
 
-Turn the task into a `/goal` that can only finish when the work is really done, then start it. If no task was given, ask for one and stop.
+Turn the task into a `/goal` that can only finish when the work is really done, then hand it to the user to paste. Don't start the work yourself. If no task was given, ask for one and stop.
 
 ## How `/goal` judges completion
 
@@ -47,7 +48,7 @@ Run every gate once now. Fix any that error for the wrong reason, such as a miss
 
 ## 3. Write the plan and the prompt
 
-Run `scripts/goal.sh new <slug>` from this skill's folder, with the project root as the working directory. It creates `.goals/<slug>/`, which git ignores, and prints the path. Write two files there.
+With the project root as the working directory, run `${CLAUDE_SKILL_DIR}/scripts/goal.sh new <slug>`. (`${CLAUDE_SKILL_DIR}` is this skill's folder; if it wasn't filled in, use the folder that holds this file.) It creates `.goals/<slug>/`, which git ignores, and prints the path. Write two files there.
 
 `plan.md`: the task in the user's words, assumptions, relevant files and commands, the subtask table (outcome, baseline → target, gate), and follow-ups for a person.
 
@@ -68,6 +69,7 @@ Constraints:
 - <What must not change: files, public API, dependencies>
 
 Work on one subtask at a time and show its gate's output before starting the next. If a gate can't be met, say which one and why.
+When finished, list the follow-ups for a person from the plan.
 Or stop after <N> turns and list each gate as met or unmet with its last output.
 ```
 
@@ -75,30 +77,25 @@ Set N to about three turns per subtask. Include pushing, publishing, deploying, 
 
 Before going on, read `goal.txt` as the judging model would: with only the conversation to go on, could it answer yes or no for every gate? Rewrite any gate where it couldn't.
 
-## 4. Start the goal
+## 4. Hand over the goal
 
-Show the user the subtask table and the full prompt. Then start it without asking for another confirmation, because invoking this skill was the request.
+`/goal` is a command that only the user can type. The Skill tool refuses it, so don't try that, and don't start a separate `claude` process to get around it.
 
-`/goal` is a command for the user to type. The Skill tool refuses it, so don't try that. Choose the first case that applies:
+Show the user the subtask table and any assumptions. Then always run this, as a command of its own, without asking first:
 
-1. **The user passed `--here` or asked for only the prompt, or this isn't Claude Code**: run `scripts/goal.sh copy .goals/<slug>/goal.txt`. It puts the prompt on the clipboard where it can. Tell the user to paste it and press Enter to run the goal in this session.
-2. **This session is in auto mode, or the user asked for a background run**: run this as a background command:
+```bash
+${CLAUDE_SKILL_DIR}/scripts/goal.sh copy .goals/<slug>/goal.txt
+```
 
-   ```bash
-   scripts/goal.sh run .goals/<slug>/goal.txt --permission-mode auto
-   ```
+It checks the prompt, prints it and copies it to the clipboard. If it reports a problem, fix `goal.txt` and run it again.
 
-   It runs `/goal` in a new headless Claude Code session in the same folder. Options after the file go to `claude`, such as `--model` or `--max-budget-usd`.
-   Add a budget only if the user gave one, and don't set a timeout on the background command: either could kill the run partway through. The turn limit in the prompt is what bounds it.
-3. **Anything else**: do the same as case 1. A headless run can't answer permission prompts, so it would stall. Mention that switching to auto mode lets the skill start the goal itself.
+End your reply with:
 
-Never use `bypassPermissions` unless the user names it.
+- the full prompt in a code block, in case the clipboard is overwritten or unavailable
+- one line telling the user to paste it here and press Enter, or, if the copy failed, to copy it from the block first
+- if this session isn't in auto mode, a note that a goal doesn't change the permission mode, so switching to auto mode first lets it run without stopping for approvals
 
-After a background start, tell the user that the goal is running in a separate session, and give them the `claude --resume <id>` command that the script printed, to use once the run ends. Don't edit the project while it runs.
-
-## 5. Check the result
-
-When a background run ends, run every gate yourself. The run's own summary isn't proof, and it can end at the turn limit with gates unmet. Report each gate as met or unmet with its real output, what changed, and the follow-ups for a person. If gates are unmet, say what blocked them and offer a narrower goal; don't start another one unasked.
+Then stop. The goal starts when the user pastes it, and its final run of every gate is the proof that the work is done.
 
 ## Example
 

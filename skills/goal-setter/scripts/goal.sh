@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Create, check, copy or run a /goal prompt file.
+# Create, check or copy a /goal prompt file.
 set -euo pipefail
 
 MAX=4000 # Claude Code's limit on the length of a goal condition
 
 usage() {
   cat >&2 <<'EOF'
-usage: goal.sh new <slug>                   create .goals/<slug>/ and print its path
-       goal.sh check <file>                 validate a prompt file
-       goal.sh copy <file>                  validate, print, and copy to the clipboard
-       goal.sh run <file> [claude options]  validate, then run in a headless session
+usage: goal.sh new <slug>    create .goals/<slug>/ and print its path
+       goal.sh check <file>  validate a prompt file
+       goal.sh copy <file>   validate, print, and copy to the clipboard
 EOF
   exit 2
 }
@@ -34,10 +33,11 @@ check() {
 copy() {
   printf '%s\n' "$prompt"
   local tool
-  for tool in pbcopy wl-copy "xclip -selection clipboard" clip.exe; do
+  for tool in pbcopy wl-copy "xclip -selection clipboard"; do
     command -v "${tool%% *}" >/dev/null || continue
+    # pbcopy garbles non-ASCII text unless LC_ALL itself names a UTF-8 locale.
     # shellcheck disable=SC2086 # the tool may carry options
-    if printf %s "$prompt" | $tool >/dev/null 2>&1; then
+    if printf %s "$prompt" | LC_ALL=en_US.UTF-8 $tool >/dev/null 2>&1; then
       echo "copied to the clipboard" >&2
       return
     fi
@@ -45,21 +45,9 @@ copy() {
   echo "no clipboard available; copy the text above" >&2
 }
 
-run() {
-  command -v claude >/dev/null || die "claude is not on PATH"
-  local id
-  id=$(uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid) || die "can't generate a session id"
-  id=$(printf %s "$id" | tr '[:upper:]' '[:lower:]')
-  echo "goal session: $id"
-  echo "open it after the run: claude --resume $id"
-  # Passing the prompt as one quoted argument keeps its backticks and $ literal.
-  exec claude -p "$prompt" --session-id "$id" "$@" </dev/null
-}
-
-[ $# -ge 2 ] || usage
+[ $# -eq 2 ] || usage
 command=$1
 target=$2
-shift 2
 
 case $command in
   new)
@@ -71,6 +59,5 @@ case $command in
     ;;
   check) check "$target" ;;
   copy) check "$target"; copy ;;
-  run) check "$target"; run "$@" ;;
   *) usage ;;
 esac

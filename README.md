@@ -1,11 +1,11 @@
 # goal-setter
 
-An agent skill that turns a task into a [`/goal`](https://code.claude.com/docs/en/goal) for Claude Code and starts it.
+An agent skill that turns a task into a [`/goal`](https://code.claude.com/docs/en/goal) for Claude Code, ready to paste.
 
 1. Splits your task into 2 to 7 subtasks, each with a baseline and a target.
 2. Gives each subtask a validation gate: one command and the exact result that counts as a pass.
 3. Writes a `/goal` prompt that the goal evaluator can judge from the conversation alone.
-4. Starts the goal and, for a background run, re-runs every gate when it ends.
+4. Copies the prompt to your clipboard. Paste it and press Enter to start the goal.
 
 ## Install
 
@@ -31,16 +31,11 @@ To try it without installing:
 npx skills use g15ecb/goal-setter@goal-setter --agent claude-code
 ```
 
-## How the goal starts
+## Why you paste it
 
-Claude Code doesn't let a skill run `/goal` in the current session: it is a command that only you can type. So the skill does one of two things:
+Claude Code doesn't let a skill run `/goal`: it is a command that only you can type. Pasting it also runs the goal in your current session, where you can watch it and step in.
 
-| When | What happens |
-|---|---|
-| Your session is in auto mode | The skill runs `claude -p "/goal …" --permission-mode auto` in the background, in the same folder, then checks the gates itself. You can open that session afterwards with `claude --resume <id>`. |
-| Any other mode, or you pass `--here` | The skill copies the prompt to your clipboard. Paste it and press Enter to run the goal in your current session. |
-
-A background run works unattended and uses tokens until the gates pass or it reaches the turn limit in the prompt. To cap the cost, ask for a budget in your task, such as "spend at most $5".
+A goal doesn't change your permission mode. Switch to auto mode before you paste if you want it to run without stopping for approvals. It uses tokens until the gates pass or it reaches the turn limit in the prompt.
 
 The plan and prompt are saved in `.goals/<name>/` in your project, which git ignores.
 
